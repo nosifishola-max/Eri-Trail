@@ -1,0 +1,478 @@
+{
+  "entities": {
+    "SellerProfile": {
+      "title": "SellerProfile",
+      "description": "Public-safe business profile for an authenticated EriTrail social-commerce merchant.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "merchantId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^MER-[A-Z0-9\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "businessName",
+        "handle",
+        "location",
+        "merchantId",
+        "ownerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SellerPrivateAccount": {
+      "title": "SellerPrivateAccount",
+      "description": "Private PII account record isolated under the seller subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Canonical seller-owned social-commerce transaction documentation record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^ERI-[0-9]{4}-[0-9A-Z]{4,8}$"
+        },
+        "shareToken": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["WhatsApp", "Instagram DM", "Facebook", "Direct"]
+        },
+        "sourceExcerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000
+        },
+        "sellerBusinessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "sellerHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "sellerLocation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "sellerMerchantId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "sellerOwnerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "buyerContact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "deliveryDestination": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 20 documented line items."
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "paymentStatement": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["confirmed_by_seller", "pending_verification", "awaiting_transfer"]
+        },
+        "paymentConfirmedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "paymentReferenceNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "paymentConfirmedAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sellerApproved": {
+          "type": "boolean"
+        },
+        "sellerApprovedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "purchaseAckStatus": {
+          "type": "string",
+          "enum": ["pending", "acknowledged", "discrepancy_flagged"]
+        },
+        "purchaseAckByName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "purchaseAckNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "purchaseAckAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deliveryOutcome": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "received_correct",
+            "received_damaged",
+            "incorrect_item",
+            "partial_delivery",
+            "not_received"
+          ]
+        },
+        "deliveryByName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "deliveryNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "deliveryAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "reference",
+        "shareToken",
+        "channel",
+        "sourceExcerpt",
+        "sellerBusinessName",
+        "sellerHandle",
+        "sellerLocation",
+        "sellerMerchantId",
+        "sellerOwnerName",
+        "buyerName",
+        "buyerContact",
+        "deliveryDestination",
+        "items",
+        "totalAmount",
+        "paymentStatement",
+        "paymentStatus",
+        "sellerApproved",
+        "sellerApprovedBy",
+        "purchaseAckStatus",
+        "deliveryOutcome",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionEvent": {
+      "title": "TransactionEvent",
+      "description": "Immutable chronological audit event stored in the transaction events subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "actor": {
+          "type": "string",
+          "enum": ["AI Assistant", "Seller", "Buyer", "System"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["documentation", "payment", "acknowledgement", "delivery"]
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "detail", "actor", "category", "timestamp"]
+    },
+    "BuyerPortalLink": {
+      "title": "BuyerPortalLink",
+      "description": "PII-minimized shareable transaction record keyed by an unguessable token for verified buyers.",
+      "type": "object",
+      "properties": {
+        "txId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^ERI-[0-9]{4}-[0-9A-Z]{4,8}$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["WhatsApp", "Instagram DM", "Facebook", "Direct"]
+        },
+        "sellerBusinessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "sellerHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "sellerLocation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "sellerMerchantId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "sellerOwnerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "buyerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "destinationSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 20 documented line items."
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "paymentStatement": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["confirmed_by_seller", "pending_verification", "awaiting_transfer"]
+        },
+        "purchaseAckStatus": {
+          "type": "string",
+          "enum": ["pending", "acknowledged", "discrepancy_flagged"]
+        },
+        "purchaseAckByName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "purchaseAckNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "purchaseAckAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deliveryOutcome": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "received_correct",
+            "received_damaged",
+            "incorrect_item",
+            "partial_delivery",
+            "not_received"
+          ]
+        },
+        "deliveryByName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "deliveryNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "deliveryAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "buyerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txId",
+        "ownerId",
+        "reference",
+        "channel",
+        "sellerBusinessName",
+        "sellerHandle",
+        "sellerLocation",
+        "sellerMerchantId",
+        "sellerOwnerName",
+        "buyerDisplayName",
+        "destinationSummary",
+        "items",
+        "totalAmount",
+        "paymentStatement",
+        "paymentStatus",
+        "purchaseAckStatus",
+        "deliveryOutcome",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/SellerProfile" },
+      "description": "Merchant business profile owned and readable strictly by the authenticated seller."
+    },
+    "/sellers/{sellerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/SellerPrivateAccount" },
+      "description": "Private PII (email) isolated from business profile."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Seller-owned transaction documentation records."
+    },
+    "/transactions/{txId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/TransactionEvent" },
+      "description": "Chronological transaction milestone events owned by the parent transaction's seller."
+    },
+    "/buyerPortalLinks/{shareToken}": {
+      "schema": { "$ref": "#/entities/BuyerPortalLink" },
+      "description": "Non-listable share-token portal record for verified buyers to review and confirm purchase acknowledgement or delivery outcome."
+    }
+  }
+}

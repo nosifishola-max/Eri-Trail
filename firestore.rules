@@ -1,0 +1,488 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareToken(token) {
+      return token is string && token.size() >= 24 && token.size() <= 64 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && request.auth.uid == ownerId;
+    }
+
+    function isValidChannel(ch) {
+      return ch in ['WhatsApp', 'Instagram DM', 'Facebook', 'Direct'];
+    }
+
+    function isValidPaymentStatus(st) {
+      return st in ['confirmed_by_seller', 'pending_verification', 'awaiting_transfer'];
+    }
+
+    function isValidPurchaseAckStatus(st) {
+      return st in ['pending', 'acknowledged', 'discrepancy_flagged'];
+    }
+
+    function isValidDeliveryOutcome(outcome) {
+      return outcome in [
+        'pending',
+        'received_correct',
+        'received_damaged',
+        'incorrect_item',
+        'partial_delivery',
+        'not_received'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidSellerProfile(data) {
+      return data.keys().hasAll([
+        'uid',
+        'businessName',
+        'handle',
+        'location',
+        'merchantId',
+        'ownerName',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'businessName',
+        'handle',
+        'location',
+        'merchantId',
+        'ownerName',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+      && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+      && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 80
+      && data.location is string && data.location.size() >= 2 && data.location.size() <= 160
+      && data.merchantId is string && data.merchantId.size() >= 4 && data.merchantId.size() <= 32 && data.merchantId.matches('^MER-[A-Z0-9\\-]+$')
+      && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 120
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSellerPrivateAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+      && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'reference',
+        'shareToken',
+        'channel',
+        'sourceExcerpt',
+        'sellerBusinessName',
+        'sellerHandle',
+        'sellerLocation',
+        'sellerMerchantId',
+        'sellerOwnerName',
+        'buyerName',
+        'buyerContact',
+        'deliveryDestination',
+        'items',
+        'totalAmount',
+        'paymentStatement',
+        'paymentStatus',
+        'sellerApproved',
+        'sellerApprovedBy',
+        'purchaseAckStatus',
+        'deliveryOutcome',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId',
+        'reference',
+        'shareToken',
+        'channel',
+        'sourceExcerpt',
+        'sellerBusinessName',
+        'sellerHandle',
+        'sellerLocation',
+        'sellerMerchantId',
+        'sellerOwnerName',
+        'buyerName',
+        'buyerContact',
+        'deliveryDestination',
+        'items',
+        'totalAmount',
+        'paymentStatement',
+        'paymentStatus',
+        'paymentConfirmedBy',
+        'paymentReferenceNote',
+        'paymentConfirmedAtIso',
+        'sellerApproved',
+        'sellerApprovedBy',
+        'purchaseAckStatus',
+        'purchaseAckByName',
+        'purchaseAckNote',
+        'purchaseAckAtIso',
+        'deliveryOutcome',
+        'deliveryByName',
+        'deliveryNote',
+        'deliveryAtIso',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+      && data.reference is string && data.reference.size() >= 8 && data.reference.size() <= 32 && data.reference.matches('^ERI-[0-9]{4}-[0-9A-Z]{4,8}$')
+      && isValidShareToken(data.shareToken)
+      && isValidChannel(data.channel)
+      && data.sourceExcerpt is string && data.sourceExcerpt.size() >= 1 && data.sourceExcerpt.size() <= 6000
+      && data.sellerBusinessName is string && data.sellerBusinessName.size() >= 2 && data.sellerBusinessName.size() <= 120
+      && data.sellerHandle is string && data.sellerHandle.size() >= 2 && data.sellerHandle.size() <= 80
+      && data.sellerLocation is string && data.sellerLocation.size() >= 2 && data.sellerLocation.size() <= 160
+      && data.sellerMerchantId is string && data.sellerMerchantId.size() >= 4 && data.sellerMerchantId.size() <= 32
+      && data.sellerOwnerName is string && data.sellerOwnerName.size() >= 2 && data.sellerOwnerName.size() <= 120
+      && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 140
+      && data.buyerContact is string && data.buyerContact.size() >= 1 && data.buyerContact.size() <= 140
+      && data.deliveryDestination is string && data.deliveryDestination.size() >= 2 && data.deliveryDestination.size() <= 300
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
+      && data.items[0] is map
+      && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000000
+      && data.paymentStatement is string && data.paymentStatement.size() <= 500
+      && isValidPaymentStatus(data.paymentStatus)
+      && (!('paymentConfirmedBy' in data) || (data.paymentConfirmedBy is string && data.paymentConfirmedBy.size() <= 120))
+      && (!('paymentReferenceNote' in data) || (data.paymentReferenceNote is string && data.paymentReferenceNote.size() <= 300))
+      && (!('paymentConfirmedAtIso' in data) || (data.paymentConfirmedAtIso is string && data.paymentConfirmedAtIso.size() <= 64))
+      && data.sellerApproved is bool && data.sellerApproved == true
+      && data.sellerApprovedBy is string && data.sellerApprovedBy.size() >= 2 && data.sellerApprovedBy.size() <= 120
+      && isValidPurchaseAckStatus(data.purchaseAckStatus)
+      && (!('purchaseAckByName' in data) || (data.purchaseAckByName is string && data.purchaseAckByName.size() <= 140))
+      && (!('purchaseAckNote' in data) || (data.purchaseAckNote is string && data.purchaseAckNote.size() <= 600))
+      && (!('purchaseAckAtIso' in data) || (data.purchaseAckAtIso is string && data.purchaseAckAtIso.size() <= 64))
+      && isValidDeliveryOutcome(data.deliveryOutcome)
+      && (!('deliveryByName' in data) || (data.deliveryByName is string && data.deliveryByName.size() <= 140))
+      && (!('deliveryNote' in data) || (data.deliveryNote is string && data.deliveryNote.size() <= 600))
+      && (!('deliveryAtIso' in data) || (data.deliveryAtIso is string && data.deliveryAtIso.size() <= 64))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionEvent(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'detail', 'actor', 'category', 'timestamp'])
+      && data.keys().hasOnly(['ownerId', 'title', 'detail', 'actor', 'category', 'timestamp'])
+      && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+      && data.detail is string && data.detail.size() >= 2 && data.detail.size() <= 600
+      && data.actor in ['AI Assistant', 'Seller', 'Buyer', 'System']
+      && data.category in ['documentation', 'payment', 'acknowledgement', 'delivery']
+      && data.timestamp is timestamp;
+    }
+
+    function isValidBuyerPortalLink(data) {
+      return data.keys().hasAll([
+        'txId',
+        'ownerId',
+        'reference',
+        'channel',
+        'sellerBusinessName',
+        'sellerHandle',
+        'sellerLocation',
+        'sellerMerchantId',
+        'sellerOwnerName',
+        'buyerDisplayName',
+        'destinationSummary',
+        'items',
+        'totalAmount',
+        'paymentStatement',
+        'paymentStatus',
+        'purchaseAckStatus',
+        'deliveryOutcome',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'txId',
+        'ownerId',
+        'reference',
+        'channel',
+        'sellerBusinessName',
+        'sellerHandle',
+        'sellerLocation',
+        'sellerMerchantId',
+        'sellerOwnerName',
+        'buyerDisplayName',
+        'destinationSummary',
+        'items',
+        'totalAmount',
+        'paymentStatement',
+        'paymentStatus',
+        'purchaseAckStatus',
+        'purchaseAckByName',
+        'purchaseAckNote',
+        'purchaseAckAt',
+        'deliveryOutcome',
+        'deliveryByName',
+        'deliveryNote',
+        'deliveryAt',
+        'buyerUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.txId)
+      && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+      && data.reference is string && data.reference.size() >= 8 && data.reference.size() <= 32 && data.reference.matches('^ERI-[0-9]{4}-[0-9A-Z]{4,8}$')
+      && isValidChannel(data.channel)
+      && data.sellerBusinessName is string && data.sellerBusinessName.size() >= 2 && data.sellerBusinessName.size() <= 120
+      && data.sellerHandle is string && data.sellerHandle.size() >= 2 && data.sellerHandle.size() <= 80
+      && data.sellerLocation is string && data.sellerLocation.size() >= 2 && data.sellerLocation.size() <= 160
+      && data.sellerMerchantId is string && data.sellerMerchantId.size() >= 4 && data.sellerMerchantId.size() <= 32
+      && data.sellerOwnerName is string && data.sellerOwnerName.size() >= 2 && data.sellerOwnerName.size() <= 120
+      && data.buyerDisplayName is string && data.buyerDisplayName.size() >= 1 && data.buyerDisplayName.size() <= 140
+      && data.destinationSummary is string && data.destinationSummary.size() >= 2 && data.destinationSummary.size() <= 300
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
+      && data.items[0] is map
+      && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000000
+      && data.paymentStatement is string && data.paymentStatement.size() <= 500
+      && isValidPaymentStatus(data.paymentStatus)
+      && isValidPurchaseAckStatus(data.purchaseAckStatus)
+      && (!('purchaseAckByName' in data) || (data.purchaseAckByName is string && data.purchaseAckByName.size() <= 140))
+      && (!('purchaseAckNote' in data) || (data.purchaseAckNote is string && data.purchaseAckNote.size() <= 600))
+      && (!('purchaseAckAt' in data) || data.purchaseAckAt is timestamp)
+      && isValidDeliveryOutcome(data.deliveryOutcome)
+      && (!('deliveryByName' in data) || (data.deliveryByName is string && data.deliveryByName.size() <= 140))
+      && (!('deliveryNote' in data) || (data.deliveryNote is string && data.deliveryNote.size() <= 600))
+      && (!('deliveryAt' in data) || data.deliveryAt is timestamp)
+      && (!('buyerUid' in data) || (data.buyerUid is string && data.buyerUid.size() <= 128))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /sellers/{sellerId} {
+      allow get: if isVerifiedUser() && isValidId(sellerId) && request.auth.uid == sellerId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(sellerId)
+        && request.auth.uid == sellerId
+        && isValidSellerProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sellerId)
+        && request.auth.uid == sellerId
+        && isValidSellerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().merchantId == existing().merchantId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName',
+          'handle',
+          'location',
+          'ownerName',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(sellerId) && isValidId(docId) && request.auth.uid == sellerId;
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(sellerId)
+          && docId == 'account'
+          && request.auth.uid == sellerId
+          && isValidSellerPrivateAccount(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(sellerId)
+          && docId == 'account'
+          && request.auth.uid == sellerId
+          && isValidSellerPrivateAccount(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /transactions/{txId} {
+      allow get: if isVerifiedUser() && isValidId(txId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(txId)
+        && isValidTransaction(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(txId)
+        && existing().ownerId == request.auth.uid
+        && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().reference == existing().reference
+        && incoming().shareToken == existing().shareToken
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Seller confirms payment received
+          (
+            existing().paymentStatus != 'confirmed_by_seller'
+            && incoming().paymentStatus == 'confirmed_by_seller'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus',
+              'paymentConfirmedBy',
+              'paymentReferenceNote',
+              'paymentConfirmedAtIso',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Sync or record buyer purchase acknowledgement
+          (
+            existing().purchaseAckStatus != 'acknowledged'
+            && incoming().purchaseAckStatus in ['acknowledged', 'discrepancy_flagged']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'purchaseAckStatus',
+              'purchaseAckByName',
+              'purchaseAckNote',
+              'purchaseAckAtIso',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Sync or record buyer delivery outcome (terminal once recorded)
+          (
+            existing().deliveryOutcome == 'pending'
+            && incoming().deliveryOutcome != 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'deliveryOutcome',
+              'deliveryByName',
+              'deliveryNote',
+              'deliveryAtIso',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      match /events/{eventId} {
+        allow get: if isVerifiedUser()
+          && isValidId(txId)
+          && isValidId(eventId)
+          && get(/databases/$(database)/documents/transactions/$(txId)).data.ownerId == request.auth.uid;
+        allow list: if isVerifiedUser()
+          && isValidId(txId)
+          && get(/databases/$(database)/documents/transactions/$(txId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(txId)
+          && isValidId(eventId)
+          && isValidTransactionEvent(incoming())
+          && incoming().timestamp == request.time
+          && existsAfter(/databases/$(database)/documents/transactions/$(txId))
+          && getAfter(/databases/$(database)/documents/transactions/$(txId)).data.ownerId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /buyerPortalLinks/{shareToken} {
+      // Never listable: share tokens are unguessable bearer links for verified buyers
+      allow list: if false;
+      allow get: if isVerifiedUser() && isValidShareToken(shareToken);
+      allow create: if isVerifiedUser()
+        && isValidShareToken(shareToken)
+        && isValidBuyerPortalLink(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/transactions/$(incoming().txId))
+        && getAfter(/databases/$(database)/documents/transactions/$(incoming().txId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidShareToken(shareToken)
+        && isValidBuyerPortalLink(incoming())
+        && incoming().txId == existing().txId
+        && incoming().ownerId == existing().ownerId
+        && incoming().reference == existing().reference
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Seller updates payment status after verification
+          (
+            isOwner(existing().ownerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])
+          )
+          ||
+          // Action 2: Verified buyer records pre-delivery purchase acknowledgement
+          (
+            existing().purchaseAckStatus != 'acknowledged'
+            && (!('buyerUid' in existing()) || existing().buyerUid == request.auth.uid || isOwner(existing().ownerId))
+            && incoming().purchaseAckStatus in ['acknowledged', 'discrepancy_flagged']
+            && incoming().purchaseAckAt == request.time
+            && incoming().buyerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'purchaseAckStatus',
+              'purchaseAckByName',
+              'purchaseAckNote',
+              'purchaseAckAt',
+              'buyerUid',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Verified buyer records post-arrival delivery outcome (terminal once set)
+          (
+            existing().deliveryOutcome == 'pending'
+            && (!('buyerUid' in existing()) || existing().buyerUid == request.auth.uid || isOwner(existing().ownerId))
+            && incoming().deliveryOutcome != 'pending'
+            && incoming().deliveryAt == request.time
+            && incoming().buyerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'deliveryOutcome',
+              'deliveryByName',
+              'deliveryNote',
+              'deliveryAt',
+              'buyerUid',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

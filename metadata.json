@@ -1,0 +1,6 @@
+{
+  "name": "EriTrail",
+  "description": "AI-powered transaction documentation, purchase acknowledgement, and delivery confirmation platform for social-commerce businesses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
