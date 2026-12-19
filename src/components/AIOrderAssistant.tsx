@@ -173,11 +173,25 @@ export function AIOrderAssistant({
       }
 
       if (!response.ok) {
-        const apiMessage =
-          typeof data.error === "string" && data.error.trim()
-            ? data.error.trim()
-            : `AI extraction failed (HTTP ${response.status}). Please try again or complete the form manually.`;
-        throw new Error(apiMessage);
+        let apiMessage = "";
+        if (typeof data.error === "string" && data.error.trim()) {
+          apiMessage = data.error.trim();
+        } else if (
+          data.error &&
+          typeof data.error === "object" &&
+          "message" in data.error &&
+          typeof (data.error as Record<string, unknown>).message === "string"
+        ) {
+          apiMessage = String((data.error as Record<string, unknown>).message).trim();
+        }
+        if (response.status === 404 && !apiMessage) {
+          apiMessage =
+            "The AI extraction endpoint (/api/extract-order) was not found on this deployment. Make sure the latest changes (including api/extract-order.ts) are deployed, or fill in the fields manually.";
+        }
+        throw new Error(
+          apiMessage ||
+            `AI extraction failed (HTTP ${response.status}). Please try again or complete the form manually.`
+        );
       }
 
       if (!isValidExtractionPayload(data.extraction)) {
