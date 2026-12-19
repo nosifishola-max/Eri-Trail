@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -31,10 +31,75 @@ interface EditableItem {
   unitPrice: string;
 }
 
+const EXTRACTION_TIMEOUT_MS = 25_000;
+const ALLOWED_CLAIM_STATUSES = new Set([
+  "claimed_paid",
+  "promised_later",
+  "not_mentioned",
+  "unclear",
+]);
+
+function isValidExtractionPayload(value: unknown): value is AIExtractionResult {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  const strOrNull = (v: unknown) => v === null || typeof v === "string";
+  const numOrNull = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+
+  if (!strOrNull(obj.customerName)) return false;
+  if (!strOrNull(obj.customerContact)) return false;
+  if (!strOrNull(obj.deliveryDestination)) return false;
+  if (!strOrNull(obj.paymentStatement)) return false;
+  if (!numOrNull(obj.totalAmount)) return false;
+  if (!Array.isArray(obj.items)) return false;
+  if (!Array.isArray(obj.missingFields)) return false;
+  if (!Array.isArray(obj.ambiguities)) return false;
+  if (typeof obj.paymentClaimStatus !== "string" || !ALLOWED_CLAIM_STATUSES.has(obj.paymentClaimStatus)) {
+    return false;
+  }
+  return obj.items.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const it = item as Record<string, unknown>;
+    return (
+      typeof it.description === "string" &&
+      numOrNull(it.quantity) &&
+      numOrNull(it.unitPrice) &&
+      numOrNull(it.lineTotal)
+    );
+  });
+}
+
+async function readApiResponse(response: Response): Promise<{
+  isJson: boolean;
+  data: Record<string, unknown> | null;
+  rawText: string;
+}> {
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  const rawText = await response.text();
+  if (!rawText.trim()) {
+    return { isJson: false, data: null, rawText: "" };
+  }
+
+  const looksJson = contentType.includes("application/json") || /^[\s]*[{[]/.test(rawText);
+  if (!looksJson) {
+    return { isJson: false, data: null, rawText };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { isJson: true, data: parsed as Record<string, unknown>, rawText };
+    }
+    return { isJson: false, data: null, rawText };
+  } catch {
+    return { isJson: false, data: null, rawText };
+  }
+}
+
 export function AIOrderAssistant({
   onApproveTransaction,
   onCancel,
 }: AIOrderAssistantProps) {
+  const inFlightRef = useRef(false);
   const [channel, setChannel] = useState<SalesChannel>("WhatsApp");
   const [conversation, setConversation] = useState<string>(SAMPLE_CONVERSATIONS[0].text);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -55,6 +120,7 @@ export function AIOrderAssistant({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const loadSample = (sampleId: string) => {
+    if (inFlightRef.current) return;
     const sample = SAMPLE_CONVERSATIONS.find((s) => s.id === sampleId);
     if (!sample) return;
     setChannel(sample.channel);
@@ -63,26 +129,64 @@ export function AIOrderAssistant({
   };
 
   const handleExtract = async () => {
+    if (inFlightRef.current) return;
     if (!conversation.trim()) {
       setExtractError("Paste a customer conversation first.");
       return;
     }
+
+    inFlightRef.current = true;
     setIsExtracting(true);
     setExtractError(null);
     setValidationError(null);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS);
+
     try {
       const response = await fetch("/api/extract-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         body: JSON.stringify({ conversation, channel }),
+        signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok || !data.extraction) {
-        throw new Error(data.error || "Unable to extract order details.");
+
+      const { isJson, data } = await readApiResponse(response);
+
+      if (!isJson || !data) {
+        if (response.status === 404) {
+          throw new Error(
+            "The AI extraction endpoint (/api/extract-order) was not found. Make sure EriTrail is running via the Node server, or fill in the order fields manually."
+          );
+        }
+        if (response.status === 502 || response.status === 503 || response.status === 504) {
+          throw new Error(
+            `The server returned an unexpected response (HTTP ${response.status}) instead of JSON. Please retry in a moment; your form entries have been kept.`
+          );
+        }
+        throw new Error(
+          `Received an unexpected non-JSON response from the server (HTTP ${response.status}). Please retry or continue entering the transaction details manually.`
+        );
       }
 
-      const result: AIExtractionResult = data.extraction;
+      if (!response.ok) {
+        const apiMessage =
+          typeof data.error === "string" && data.error.trim()
+            ? data.error.trim()
+            : `AI extraction failed (HTTP ${response.status}). Please try again or complete the form manually.`;
+        throw new Error(apiMessage);
+      }
+
+      if (!isValidExtractionPayload(data.extraction)) {
+        throw new Error(
+          "The AI response did not match the expected transaction format. Please retry or fill in the fields manually."
+        );
+      }
+
+      const result = data.extraction;
       setExtraction(result);
       setBuyerName(result.customerName ?? "");
       setBuyerContact(result.customerContact ?? "");
@@ -94,15 +198,17 @@ export function AIOrderAssistant({
           result.items.map((it) => ({
             id: generateId("item"),
             description: it.description || "",
-            quantity: it.quantity !== null ? String(it.quantity) : "",
-            unitPrice: it.unitPrice !== null ? String(it.unitPrice) : "",
+            quantity: it.quantity !== null && it.quantity > 0 ? String(it.quantity) : "",
+            unitPrice: it.unitPrice !== null && it.unitPrice > 0 ? String(it.unitPrice) : "",
           }))
         );
       } else {
         setItems([{ id: generateId("item"), description: "", quantity: "", unitPrice: "" }]);
       }
 
-      setManualTotal(result.totalAmount !== null ? String(result.totalAmount) : "");
+      setManualTotal(
+        result.totalAmount !== null && result.totalAmount > 0 ? String(result.totalAmount) : ""
+      );
 
       if (result.paymentClaimStatus === "claimed_paid") {
         setPaymentStatus("pending_verification");
@@ -115,12 +221,25 @@ export function AIOrderAssistant({
         setPaymentStatus("pending_verification");
       }
     } catch (err) {
-      setExtractError(
-        err instanceof Error
-          ? err.message
-          : "Extraction failed. You can still complete the fields manually."
-      );
+      // Preserve all manually entered form values on failure.
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setExtractError(
+          "AI extraction timed out after 25 seconds. Your existing form entries were preserved—please try again or finish entering them manually."
+        );
+      } else if (err instanceof TypeError) {
+        setExtractError(
+          "Network error while contacting the AI extraction endpoint. Check your connection and try again; your form entries were preserved."
+        );
+      } else {
+        setExtractError(
+          err instanceof Error
+            ? err.message
+            : "Extraction failed. Your form entries were preserved—you can complete the fields manually."
+        );
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      inFlightRef.current = false;
       setIsExtracting(false);
     }
   };
@@ -324,8 +443,9 @@ export function AIOrderAssistant({
                 <button
                   key={sample.id}
                   type="button"
+                  disabled={isExtracting}
                   onClick={() => loadSample(sample.id)}
-                  className="cursor-pointer rounded-lg border border-[#E3E0D6] bg-[#FAF9F5] p-3 text-left transition-colors hover:border-[#0E3B2C] hover:bg-[#F3F7F5]"
+                  className="cursor-pointer rounded-lg border border-[#E3E0D6] bg-[#FAF9F5] p-3 text-left transition-colors hover:border-[#0E3B2C] hover:bg-[#F3F7F5] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#0E3B2C]">{sample.label}</span>
@@ -347,8 +467,9 @@ export function AIOrderAssistant({
                   <button
                     key={ch}
                     type="button"
+                    disabled={isExtracting}
                     onClick={() => setChannel(ch)}
-                    className={`cursor-pointer rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                    className={`cursor-pointer rounded-lg border px-2 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                       channel === ch
                         ? "border-[#0E3B2C] bg-[#0E3B2C] text-white"
                         : "border-[#D4D0C5] bg-white text-[#525E58] hover:bg-[#FAF9F5]"
